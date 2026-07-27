@@ -78,6 +78,56 @@ k.onUpdate(() => {
     k.camPos(player.pos);
 });
 
+// --- 1. SISTEMA DE DIÁLOGO (INTERFACE) ---
+// Variável para controlar a caixa que está na tela
+let dialogBox: any = null;
+
+function showDialog(text: string) {
+    // Se já existe um diálogo aberto, destruímos para não sobrepor
+    if (dialogBox) k.destroy(dialogBox);
+
+    // Cria a caixa principal (Fundo escuro com borda verde)
+    dialogBox = k.add([
+        k.rect(600, 100, { radius: 8 }),
+        k.color(24, 24, 27), 
+        k.outline(4, k.rgb(34, 197, 94)),
+        // k.fixed() é essencial para UI: fixa a caixa na tela do jogador, 
+        // ignorando o movimento da câmera pelo mapa
+        k.fixed(), 
+        k.pos(k.center().x, k.center().y + 200), // Posiciona na parte inferior
+        k.anchor("center"),
+        k.z(100), // Camada alta para ficar por cima das árvores e do jogador
+    ]);
+
+    // Adiciona o texto dentro da caixa
+    dialogBox.add([
+        k.text(text, { size: 18, width: 560, align: "center", font: "sans-serif" }),
+        k.color(255, 255, 255),
+        k.anchor("center"),
+    ]);
+}
+
+function hideDialog() {
+    if (dialogBox) {
+        k.destroy(dialogBox);
+        dialogBox = null;
+    }
+}
+
+// --- 2. GATILHOS DE COLISÃO ---
+
+// Interação com a Barraca de Projetos ('B')
+player.onCollide("barraca", () => {
+    showDialog("PROJETO EM DESTAQUE: \nRefatoração para o padrão com suporte a múltiplas formas de .");
+});
+player.onCollideEnd("barraca", hideDialog);
+
+// Interação com a Estação de Trabalho ('T')
+player.onCollide("estacao_trabalho", () => {
+    showDialog("ESTAÇÃO DE HABILIDADES (BACK-END)\nArquitetura de banco de dados, observers e APIs em PHP/Laravel.");
+});
+player.onCollideEnd("estacao_trabalho", hideDialog);
+
 // Animação de pulo (escala)
 k.onKeyPress("space", () => {
     k.tween(player.scale, k.vec2(1.5), 0.2, (val) => player.scale = val, k.easings.easeOutQuad);
