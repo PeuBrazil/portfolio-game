@@ -1,105 +1,267 @@
 import kaboom from "kaboom";
 
 const k = kaboom({
-    background: [24, 24, 27],
+    background: [24, 24, 27], // Fundo escuro restaurado
     global: false,
+    canvas: document.querySelector("canvas") as HTMLCanvasElement, 
 });
 
-k.loadBean();
+// ============================================================================
+// 1. CARREGAMENTO DE ASSETS (MIGRATIONS)
+// ============================================================================
 
-// 1. O Sistema de Níveis (Matriz)
-// Cada caractere na matriz abaixo representa um espaço no mapa.
-// 1. Carregar os recursos visuais (Assets)
-// Por enquanto, vamos carregar cores sólidas simulando os elementos, 
-// mas o próximo passo será trocar isso por imagens (PNGs) de pixel art!
-// O mapa da Feira Renascentista
-k.addLevel([
-    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-    "A                            A",
-    "A    T                  T    A",
-    "A                            A",
-    "A         CCCCCCCCCC         A",
-    "A         CCCCCCCCCC         A",
-    "A    B    CCCCCCCCCC    B    A",
-    "A         CCCCCCCCCC         A",
-    "A         CCCCCCCCCC         A",
-    "A         CCCCCCCCCC         A",
-    "A    B    CCCCCCCCCC    B    A",
-    "A         CCCCCCCCCC         A",
-    "A         CCCCCCCCCC         A",
-    "A                            A",
-    "A    T                  T    A",
-    "A                            A",
-    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-], {
-    tileWidth: 48,
-    tileHeight: 48,
-    
-    tiles: {
-        "A": () => [ k.rect(48, 48), k.color(34, 139, 34), k.area(), k.body({ isStatic: true }), "arvore" ],
-        "B": () => [ k.rect(96, 48), k.color(210, 105, 30), k.area(), k.body({ isStatic: true }), "barraca" ],
-        "T": () => [ k.rect(48, 48), k.color(139, 69, 19), k.area(), k.body({ isStatic: true }), "estacao_trabalho" ],
-        "C": () => [ k.rect(48, 48), k.color(189, 154, 122), k.z(-1), "caminho" ],
+k.loadSprite("chao_atlas", "/sprites/Floors_Tiles.png", {
+    sliceX: 25, 
+    sliceY: 26, 
+});
+
+k.loadSprite("vegetacao_atlas", "/sprites/vegetation.png", {
+    sliceX: 25,
+    sliceY: 27,
+});
+
+k.loadSpriteAtlas("/sprites/Size_02.png", {
+    "arvore_verde": { 
+        x: 32, // Começa no pixel 32 (árvore verde adulta)
+        y: 0, 
+        width: 32,  
+        height: 64 
+    },
+    "arvore_amarela": { 
+        x: 64, // Começa no pixel 64 (árvore amarela adulta)
+        y: 0, 
+        width: 32,  
+        height: 64 
     }
 });
 
-// 2. Adiciona o jogador ao cenário
+k.loadSpriteAtlas("/sprites/Size_03.png", {
+    "arvore_grande": { 
+        x: 0, y: 0, 
+        width: 48,  
+        height: 96 
+    }
+});
+
+k.loadSprite("walk_down", "/sprites/Walk_Down-Sheet.png", {
+    sliceX: 6, sliceY: 1, 
+    anims: { walk: { from: 0, to: 5, loop: true }, idle: 0 }
+});
+
+k.loadSprite("walk_up", "/sprites/Walk_Up-Sheet.png", {
+    sliceX: 6, sliceY: 1, 
+    anims: { walk: { from: 0, to: 5, loop: true }, idle: 0 }
+});
+
+k.loadSprite("walk_side", "/sprites/Walk_Side-Sheet.png", {
+    sliceX: 6, sliceY: 1, 
+    anims: { walk: { from: 0, to: 5, loop: true }, idle: 0 }
+});
+
+// ============================================================================
+// 2. GERAÇÃO PROCEDURAL DO MAPA (MAPA REDUZIDO E OTIMIZADO)
+// ============================================================================
+
+const MAPA_LARGURA = 80;
+const MAPA_ALTURA = 48;
+const chaoMapa = []; 
+
+for (let y = 0; y < MAPA_ALTURA; y++) {
+    let linha = "";
+    for (let x = 0; x < MAPA_LARGURA; x++) {
+        
+        // Estrada centralizada proporcionalmente ao novo tamanho (8 blocos de largura)
+        let isRoad = (y >= 20 && y <= 27) || (x >= 36 && x <= 43);
+        let isBorder = x === 0 || x === MAPA_LARGURA - 1 || y === 0 || y === MAPA_ALTURA - 1;
+
+        if (isRoad) {
+            linha += "D"; 
+        } else {
+            linha += "G"; 
+            
+            let posX = x * 16;
+            let posY = y * 16;
+
+            if (isBorder) {
+                // Árvores da Borda (Visuais)
+                k.add([ 
+                    k.sprite("arvore_verde"), 
+                    k.pos(posX + 8, posY + 16), 
+                    k.anchor("bot"),            
+                    k.z(10) 
+                ]);
+            } else {
+                let chance = Math.random();
+                if (chance < 0.01) { 
+                    k.add([ 
+                        k.sprite("arvore_grande"), 
+                        k.pos(posX + 8, posY + 16), 
+                        k.anchor("bot"), 
+                        k.area({ shape: new k.Rect(k.vec2(0, -10), 24, 20) }), 
+                        k.body({ isStatic: true }), k.z(10) 
+                    ]);
+                } else if (chance < 0.04) { 
+                    k.add([ 
+                        k.sprite(k.choose(["arvore_verde", "arvore_amarela"])), 
+                        k.pos(posX + 8, posY + 16), 
+                        k.anchor("bot"), 
+                        k.area({ shape: new k.Rect(k.vec2(0, -8), 16, 16) }), 
+                        k.body({ isStatic: true }), k.z(10) 
+                    ]);
+                } else if (chance < 0.10) { 
+                    k.add([ 
+                        k.sprite("vegetacao_atlas", { frame: k.choose([50, 51, 52, 75, 76]) }), 
+                        k.pos(posX, posY), 
+                        k.z(-0.5) 
+                    ]);
+                }
+            }
+        }
+    }
+    chaoMapa.push(linha);
+}
+
+k.addLevel(chaoMapa, {
+    tileWidth: 16,   
+    tileHeight: 16,  
+    tiles: {
+        "G": () => [ k.sprite("chao_atlas", { frame: 251 }), k.z(-2), "grama" ], 
+        "D": () => [ k.sprite("chao_atlas", { frame: 282 }), k.z(-1), "caminho" ], 
+    }
+});
+
+// ============================================================================
+// AS 4 MURALHAS INVISÍVEIS (Paredes grossas anti-lag)
+// ============================================================================
+
+const ESPESSURA = 200; // 200 pixels de parede sólida para fora do mapa!
+
+// Parede Superior (Cobre a borda de cima e avança 200px para cima)
+k.add([ 
+    k.pos(-ESPESSURA, -ESPESSURA), 
+    k.area({ shape: new k.Rect(k.vec2(0, 0), (MAPA_LARGURA * 16) + (ESPESSURA * 2), ESPESSURA + 16) }), 
+    k.body({ isStatic: true }) 
+]);
+
+// Parede Inferior (Cobre a borda de baixo e avança 200px para baixo)
+k.add([ 
+    k.pos(-ESPESSURA, (MAPA_ALTURA - 1) * 16), 
+    k.area({ shape: new k.Rect(k.vec2(0, 0), (MAPA_LARGURA * 16) + (ESPESSURA * 2), ESPESSURA + 16) }), 
+    k.body({ isStatic: true }) 
+]);
+
+// Parede Esquerda (Cobre a borda esquerda e avança 200px para a esquerda)
+k.add([ 
+    k.pos(-ESPESSURA, 0), 
+    k.area({ shape: new k.Rect(k.vec2(0, 0), ESPESSURA + 16, MAPA_ALTURA * 16) }), 
+    k.body({ isStatic: true }) 
+]);
+
+// Parede Direita (Cobre a borda direita e avança 200px para a direita)
+k.add([ 
+    k.pos((MAPA_LARGURA - 1) * 16, 0), 
+    k.area({ shape: new k.Rect(k.vec2(0, 0), ESPESSURA + 16, MAPA_ALTURA * 16) }), 
+    k.body({ isStatic: true }) 
+]);
+
+// ============================================================================
+// 3. JOGADOR E ESTAÇÕES DE INTERAÇÃO
+// ============================================================================
+
+const centroX = (MAPA_LARGURA * 16) / 2;
+const centroY = (MAPA_ALTURA * 16) / 2;
+
 const player = k.add([
-    k.sprite("bean"),
-    k.pos(k.center()),     // Inicializa no centro (agora cercado pelas paredes)
-    k.area(),
-    k.body(),              // O corpo do player reage às paredes com isStatic
+    k.sprite("walk_down", { anim: "idle" }), 
+    k.pos(centroX, centroY), 
+    k.area({ shape: new k.Rect(k.vec2(-3, -3), 6, 8) }), 
+    k.body(),              
     k.anchor("center"),
-    k.scale(1),
+    k.z(50), 
     "player"
 ]);
 
-// 3. Sistema de Movimento
-const SPEED = 320;
+// Placeholders invisíveis no centro da estrada para testar seus diálogos
+k.add([
+    k.pos(centroX - 60, centroY), // Fica à esquerda de onde o jogador nasce
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 32, 32) }),
+    k.body({ isStatic: true }),
+    "barraca"
+]);
 
-k.onKeyDown("left", () => {
-    player.move(-SPEED, 0);
-});
+k.add([
+    k.pos(centroX + 60, centroY), // Fica à direita de onde o jogador nasce
+    k.area({ shape: new k.Rect(k.vec2(0, 0), 32, 32) }),
+    k.body({ isStatic: true }),
+    "estacao_trabalho"
+]);
 
-k.onKeyDown("right", () => {
-    player.move(SPEED, 0);
-});
+// ============================================================================
+// 4. MOVIMENTO E CÂMERA
+// ============================================================================
 
-k.onKeyDown("up", () => {
-    player.move(0, -SPEED);
-});
+const SPEED = 80;
+let currentDir = "idle"; 
 
-k.onKeyDown("down", () => {
-    player.move(0, SPEED);
-});
-
-// Faz a câmera do jogo seguir a posição do jogador a cada quadro (frame)
 k.onUpdate(() => {
     k.camPos(player.pos);
+    k.camScale(k.vec2(2.5));
+
+    let moveX = 0;
+    let moveY = 0;
+
+    if (k.isKeyDown("a")) moveX = -SPEED;
+    if (k.isKeyDown("d")) moveX = SPEED;
+    if (k.isKeyDown("w")) moveY = -SPEED;
+    if (k.isKeyDown("s")) moveY = SPEED;
+
+    if (moveX !== 0 || moveY !== 0) {
+        player.move(moveX, moveY);
+
+        if (moveX !== 0) {
+            let nextDir = moveX < 0 ? "left" : "right";
+            if (currentDir !== nextDir) {
+                player.use(k.sprite("walk_side"));
+                player.play("walk");
+                player.flipX = moveX < 0; 
+                currentDir = nextDir;
+            }
+        } else {
+            let nextDir = moveY < 0 ? "up" : "down";
+            if (currentDir !== nextDir) {
+                player.use(k.sprite(moveY < 0 ? "walk_up" : "walk_down"));
+                player.play("walk");
+                player.flipX = false;
+                currentDir = nextDir;
+            }
+        }
+    } else {
+        if (currentDir !== "idle") {
+            player.play("idle");
+            currentDir = "idle";
+        }
+    }
 });
 
-// --- 1. SISTEMA DE DIÁLOGO (INTERFACE) ---
-// Variável para controlar a caixa que está na tela
+// ============================================================================
+// 5. SISTEMA DE DIÁLOGOS (UI E GATILHOS)
+// ============================================================================
+
 let dialogBox: any = null;
 
 function showDialog(text: string) {
-    // Se já existe um diálogo aberto, destruímos para não sobrepor
     if (dialogBox) k.destroy(dialogBox);
 
-    // Cria a caixa principal (Fundo escuro com borda verde)
     dialogBox = k.add([
         k.rect(600, 100, { radius: 8 }),
         k.color(24, 24, 27), 
         k.outline(4, k.rgb(34, 197, 94)),
-        // k.fixed() é essencial para UI: fixa a caixa na tela do jogador, 
-        // ignorando o movimento da câmera pelo mapa
         k.fixed(), 
-        k.pos(k.center().x, k.center().y + 200), // Posiciona na parte inferior
+        k.pos(k.center().x, k.center().y + 200), 
         k.anchor("center"),
-        k.z(100), // Camada alta para ficar por cima das árvores e do jogador
+        k.z(100), 
     ]);
 
-    // Adiciona o texto dentro da caixa
     dialogBox.add([
         k.text(text, { size: 18, width: 560, align: "center", font: "sans-serif" }),
         k.color(255, 255, 255),
@@ -114,24 +276,12 @@ function hideDialog() {
     }
 }
 
-// --- 2. GATILHOS DE COLISÃO ---
-
-// Interação com a Barraca de Projetos ('B')
 player.onCollide("barraca", () => {
-    showDialog("PROJETO EM DESTAQUE: \nRefatoração para o padrão com suporte a múltiplas formas de .");
+    showDialog("PROJETO EM DESTAQUE: SIAT\nRefatoração para o padrão P.A.P. com suporte a múltiplas formas de cumprimento.");
 });
 player.onCollideEnd("barraca", hideDialog);
 
-// Interação com a Estação de Trabalho ('T')
 player.onCollide("estacao_trabalho", () => {
     showDialog("ESTAÇÃO DE HABILIDADES (BACK-END)\nArquitetura de banco de dados, observers e APIs em PHP/Laravel.");
 });
 player.onCollideEnd("estacao_trabalho", hideDialog);
-
-// Animação de pulo (escala)
-k.onKeyPress("space", () => {
-    k.tween(player.scale, k.vec2(1.5), 0.2, (val) => player.scale = val, k.easings.easeOutQuad);
-    setTimeout(() => {
-        k.tween(player.scale, k.vec2(1), 0.2, (val) => player.scale = val, k.easings.easeOutQuad);
-    }, 200);
-});

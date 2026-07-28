@@ -5,9 +5,15 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>portfolio-game</title>
+    <style>
+        /* Remove margens e deixa o jogo ocupar a tela */
+        body { margin: 0; overflow: hidden; background-color: #18181b; }
+        canvas { display: block; }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <!-- Trocamos a div por um canvas fixo -->
+    <canvas id="game-canvas"></canvas>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
