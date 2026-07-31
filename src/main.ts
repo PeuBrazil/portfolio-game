@@ -43,6 +43,15 @@ k.loadSpriteAtlas("/sprites/Size_03.png", {
     }
 });
 
+k.loadSpriteAtlas("/sprites/Props.png", {
+    "banco": { 
+        x: 80, 
+        y: 160, 
+        width: 64, 
+        height: 32 
+    }
+});
+
 k.loadSprite("walk_down", "/sprites/Walk_Down-Sheet.png", {
     sliceX: 6, sliceY: 1, 
     anims: { walk: { from: 0, to: 5, loop: true }, idle: 0 }
@@ -58,19 +67,101 @@ k.loadSprite("walk_side", "/sprites/Walk_Side-Sheet.png", {
     anims: { walk: { from: 0, to: 5, loop: true }, idle: 0 }
 });
 
+k.loadSpriteAtlas("/sprites/Furniture.png", {
+    "cerca_horizontal": { x: 210, y: 420, width: 27, height: 24 }, 
+    "cerca_vertical": { x: 180, y: 422, width: 8, height: 23 }     
+});
+
 // ============================================================================
-// 2. GERAÇÃO PROCEDURAL DO MAPA (MAPA REDUZIDO E OTIMIZADO)
+// 2. GERAÇÃO PROCEDURAL DO MAPA (Com Zonas de Exclusão para Bancos)
 // ============================================================================
 
 const MAPA_LARGURA = 80;
 const MAPA_ALTURA = 48;
 const chaoMapa = []; 
 
+// 1. Definimos os 8 bancos (2 espalhados em cada quadrante da grama)
+const posicoesBancos = [
+    // Quadrante 1 (Superior Esquerdo)
+    { x: 128, y: 16 }, { x: 360, y: 16 },
+    // Quadrante 2 (Superior Direito)
+    { x: 860, y: 16 }, { x: 1100, y: 16 }, //
+    // Quadrante 3 (Inferior Esquerdo)
+    { x: 64, y: 320 }, { x: 64, y: 460 }, //
+    // Quadrante 4 (Inferior Direito)
+    { x: 980, y: 320 }, { x: 980, y: 460 }, //
+    // Bancos Centrais
+    { x: 280, y: 320 }, { x: 750, y: 320 }, //
+];
+
+// 2. Desenhamos os bancos fisicamente no mapa primeiro
+for (const pos of posicoesBancos) {
+    k.add([
+        k.sprite("banco"),
+        k.pos(pos.x, pos.y),
+        k.z(pos.y + 14)
+    ]);
+}
+
+// ============================================================================
+// DECORAÇÃO FIXA (Cercas delineando os quadrantes)
+// ============================================================================
+
+// Posições onde as estradas encontram a grama (limites)
+const limiteSuperiorY = 304; 
+const limiteInferiorY = 448;
+const limiteEsquerdoX = 560;
+const limiteDireitoX = 704;
+
+function construirCercas() {
+    // 1. Cercas Horizontais (Largura de 27px, Altura de 24px)
+    for (let x = 0; x < limiteEsquerdoX; x += 27) {
+        let isPassagem = (x > 150 && x < 200) || (x > 400 && x < 450);
+        
+        if (!isPassagem) {
+            k.add([ k.sprite("cerca_horizontal"), k.pos(x, limiteSuperiorY), k.area(), k.body({ isStatic: true }), k.z(limiteSuperiorY + 24) ]); // Z dinâmico
+            k.add([ k.sprite("cerca_horizontal"), k.pos(x, limiteInferiorY), k.area(), k.body({ isStatic: true }), k.z(limiteInferiorY + 24) ]); // Z dinâmico
+        }
+    }
+
+    for (let x = limiteDireitoX; x < MAPA_LARGURA * 16; x += 27) {
+        let isPassagem = (x > 850 && x < 900) || (x > 1100 && x < 1150);
+        
+        if (!isPassagem) {
+            k.add([ k.sprite("cerca_horizontal"), k.pos(x, limiteSuperiorY), k.area(), k.body({ isStatic: true }), k.z(limiteSuperiorY + 24) ]); // Z dinâmico
+            k.add([ k.sprite("cerca_horizontal"), k.pos(x, limiteInferiorY), k.area(), k.body({ isStatic: true }), k.z(limiteInferiorY + 24) ]); // Z dinâmico
+        }
+    }
+
+    // 2. Cercas Verticais (Altura de 23px)
+    for (let y = 0; y < limiteSuperiorY; y += 23) {
+        let isPassagem = (y > 100 && y < 150) || (y > 200 && y < 250);
+        
+        if (!isPassagem) {
+            k.add([ k.sprite("cerca_vertical"), k.pos(limiteEsquerdoX, y), k.area(), k.body({ isStatic: true }), k.z(y + 23) ]); // Z dinâmico
+            k.add([ k.sprite("cerca_vertical"), k.pos(limiteDireitoX, y), k.area(), k.body({ isStatic: true }), k.z(y + 23) ]); // Z dinâmico
+        }
+    }
+
+    for (let y = limiteInferiorY; y < MAPA_ALTURA * 16; y += 23) {
+        let isPassagem = (y > 550 && y < 600) || (y > 650 && y < 700);
+        
+        if (!isPassagem) {
+            k.add([ k.sprite("cerca_vertical"), k.pos(limiteEsquerdoX, y), k.area(), k.body({ isStatic: true }), k.z(y + 23) ]); // Z dinâmico
+            k.add([ k.sprite("cerca_vertical"), k.pos(limiteDireitoX, y), k.area(), k.body({ isStatic: true }), k.z(y + 23) ]); // Z dinâmico
+        }
+    }
+}
+
+// Executa a função para desenhar as cercas
+construirCercas();
+
+// 3. Gerador Procedural do Chão e Natureza
+// 3. Gerador Procedural do Chão e Natureza
 for (let y = 0; y < MAPA_ALTURA; y++) {
     let linha = "";
     for (let x = 0; x < MAPA_LARGURA; x++) {
         
-        // Estrada centralizada proporcionalmente ao novo tamanho (8 blocos de largura)
         let isRoad = (y >= 20 && y <= 27) || (x >= 36 && x <= 43);
         let isBorder = x === 0 || x === MAPA_LARGURA - 1 || y === 0 || y === MAPA_ALTURA - 1;
 
@@ -79,41 +170,52 @@ for (let y = 0; y < MAPA_ALTURA; y++) {
         } else {
             linha += "G"; 
             
+            // As variáveis nascem aqui e podem ser usadas em todo o bloco abaixo!
             let posX = x * 16;
             let posY = y * 16;
 
             if (isBorder) {
-                // Árvores da Borda (Visuais)
-                k.add([ 
-                    k.sprite("arvore_verde"), 
-                    k.pos(posX + 8, posY + 16), 
-                    k.anchor("bot"),            
-                    k.z(10) 
-                ]);
+                // Árvores da Borda (Visuais) - Z-INDEX DINÂMICO APLICADO AQUI
+                k.add([ k.sprite("arvore_verde"), k.pos(posX + 8, posY + 16), k.anchor("bot"), k.z(posY + 16) ]);
             } else {
-                let chance = Math.random();
-                if (chance < 0.01) { 
-                    k.add([ 
-                        k.sprite("arvore_grande"), 
-                        k.pos(posX + 8, posY + 16), 
-                        k.anchor("bot"), 
-                        k.area({ shape: new k.Rect(k.vec2(0, -10), 24, 20) }), 
-                        k.body({ isStatic: true }), k.z(10) 
-                    ]);
-                } else if (chance < 0.04) { 
-                    k.add([ 
-                        k.sprite(k.choose(["arvore_verde", "arvore_amarela"])), 
-                        k.pos(posX + 8, posY + 16), 
-                        k.anchor("bot"), 
-                        k.area({ shape: new k.Rect(k.vec2(0, -8), 16, 16) }), 
-                        k.body({ isStatic: true }), k.z(10) 
-                    ]);
-                } else if (chance < 0.10) { 
-                    k.add([ 
-                        k.sprite("vegetacao_atlas", { frame: k.choose([50, 51, 52, 75, 76]) }), 
-                        k.pos(posX, posY), 
-                        k.z(-0.5) 
-                    ]);
+                // ZONA DE EXCLUSÃO 1: Bancos
+                let areaOcupadaPorBanco = posicoesBancos.some(banco => {
+                    return Math.abs(banco.x - posX) < 80 && Math.abs(banco.y - posY) < 64;
+                });
+
+                // ZONA DE EXCLUSÃO 2: Cercas
+                let isPertoDaCerca = 
+                    (posY >= 288 && posY <= 320) || // Cerca horizontal superior
+                    (posY >= 432 && posY <= 464) || // Cerca horizontal inferior
+                    (posX >= 544 && posX <= 576) || // Cerca vertical esquerda
+                    (posX >= 688 && posX <= 720);   // Cerca vertical direita
+
+                // Só planta natureza se a área estiver livre de Bancos E de Cercas!
+                if (!areaOcupadaPorBanco && !isPertoDaCerca) {
+                    let chance = Math.random();
+                    if (chance < 0.01) { 
+                        k.add([ 
+                            k.sprite("arvore_grande"), 
+                            k.pos(posX + 8, posY + 16), k.anchor("bot"), 
+                            k.area({ shape: new k.Rect(k.vec2(0, -10), 24, 20) }), 
+                            k.body({ isStatic: true }), 
+                            k.z(posY + 16) // Z-INDEX DINÂMICO APLICADO AQUI
+                        ]);
+                    } else if (chance < 0.04) { 
+                        k.add([ 
+                            k.sprite(k.choose(["arvore_verde", "arvore_amarela"])), 
+                            k.pos(posX + 8, posY + 16), k.anchor("bot"), 
+                            k.area({ shape: new k.Rect(k.vec2(0, -8), 16, 16) }), 
+                            k.body({ isStatic: true }), 
+                            k.z(posY + 16) // Z-INDEX DINÂMICO APLICADO AQUI
+                        ]);
+                    } else if (chance < 0.10) { 
+                        k.add([ 
+                            k.sprite("vegetacao_atlas", { frame: k.choose([50, 51, 52, 75, 76]) }), 
+                            k.pos(posX, posY), 
+                            k.z(-0.5) // MATO RASTEIRO CONTINUA NEGATIVO
+                        ]);
+                    }
                 }
             }
         }
@@ -196,6 +298,7 @@ k.add([
     "estacao_trabalho"
 ]);
 
+
 // ============================================================================
 // 4. MOVIMENTO E CÂMERA
 // ============================================================================
@@ -204,6 +307,7 @@ const SPEED = 80;
 let currentDir = "idle"; 
 
 k.onUpdate(() => {
+    player.z = player.pos.y + 24;
     k.camPos(player.pos);
     k.camScale(k.vec2(2.5));
 
@@ -259,7 +363,7 @@ function showDialog(text: string) {
         k.fixed(), 
         k.pos(k.center().x, k.center().y + 200), 
         k.anchor("center"),
-        k.z(100), 
+        k.z(9999), 
     ]);
 
     dialogBox.add([
